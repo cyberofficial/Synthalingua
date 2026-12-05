@@ -1,6 +1,7 @@
 """Offline two-speaker file processing with aligned audio and captions."""
 
 import argparse
+import html
 import math
 import subprocess
 import sys
@@ -67,6 +68,47 @@ def write_srt(path, cues):
             out.write(f"{index}\n{srt_time(start)} --> {srt_time(end)}\n{label}: {text.strip()}\n\n")
 
 
+def write_vtt(path, cues):
+    with Path(path).open("x", encoding="utf-8", newline="\n") as out:
+        out.write("WEBVTT\n\n")
+        for start, end, label, text in sorted(cues, key=lambda x: x[0]):
+            out.write(f"{srt_time(start).replace(',', '.')} --> {srt_time(end).replace(',', '.')}\n")
+            out.write(html.escape(f"{label}: {text.strip()}", quote=False) + "\n\n")
+
+
+def ass_time(centiseconds):
+    hours, remaining = divmod(centiseconds, 360000)
+    minutes, remaining = divmod(remaining, 6000)
+    seconds, hundredths = divmod(remaining, 100)
+    return f"{hours}:{minutes:02}:{seconds:02}.{hundredths:02}"
+
+
+def write_ass(path, cues):
+    header = ("[Script Info]\nScriptType: v4.00+\nPlayResX: 1920\nPlayResY: 1080\n\n"
+              "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, "
+              "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, "
+              "Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+              "Style: Default,Arial,48,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,0,2,30,30,30,1\n\n"
+              "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
+    with Path(path).open("x", encoding="utf-8", newline="\n") as out:
+        out.write(header)
+        for start, end, label, text in sorted(cues, key=lambda x: x[0]):
+            start_cs = max(0, round(start * 100))
+            end_cs = max(start_cs + 1, round(end * 100))
+            safe_label = label.replace(",", " ").replace("\n", " ").replace("\r", " ")
+            visible = f"{label}: {text.strip()}".replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
+            visible = visible.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\N")
+            out.write(f"Dialogue: 0,{ass_time(start_cs)},{ass_time(end_cs)},Default,{safe_label},0,0,0,,{visible}\n")
+
+
+def selected_formats(value):
+    if value == "all":
+        return ("srt", "ass", "vtt")
+    if value not in ("srt", "ass", "vtt"):
+        raise ValueError(f"Unsupported caption format: {value}")
+    return (value,)
+
+
 def activity_groups(segments, speaker, samples, gap=2.0, maximum=30.0):
     """Join nearby turns and split long activity into bounded sample ranges."""
     spans = sorted((max(0, round(start * SAMPLE_RATE)), min(samples, round(end * SAMPLE_RATE)))
@@ -109,24 +151,34 @@ def transcribe_tracks(tracks, labels, snapshot, device, language, activity=None)
     return original, english
 
 
-def run(input_path, prefix, model_dir, nemo_exe=None, device="cpu", model="base", language=None):
-    from modules.speaker_diarization import diarize
-    from modules.speaker_separation import build_speaker_tracks
-
-    input_path, prefix, model_dir = (Path(p).resolve() for p in (input_path, prefix, model_dir))
-    nemo_exe = Path(nemo_exe).resolve() if nemo_exe is not None else None
+def validate_paths(input_path, prefix, formats=("srt",)):
+    if urlsplit(str(input_path)).scheme.lower() in ("http", "https", "rtsp", "rtmp", "ftp"):
+        raise ValueError("Only local recorded files are supported.")
+    input_path, prefix = (Path(p).resolve() for p in (input_path, prefix))
     if not input_path.is_file():
         raise FileNotFoundError(f"Input file does not exist: {input_path}")
-    snapshot = local_model(model_dir, model)
     normalized = prefix.with_name(prefix.name + "_normalized.wav")
-    original_path = prefix.with_name(prefix.name + "_original.srt")
-    english_path = prefix.with_name(prefix.name + "_english.srt")
     track_paths = [prefix.with_name(prefix.name + f"_speaker_{i}.wav") for i in (1, 2)]
-    for path in (normalized, original_path, english_path, *track_paths):
+    caption_paths = [prefix.with_name(prefix.name + f"_{kind}.{fmt}")
+                     for fmt in formats for kind in ("original", "english")]
+    for path in (normalized, *caption_paths, *track_paths):
         if path.exists():
             raise FileExistsError(f"Output already exists: {path}")
     if not prefix.parent.is_dir():
         raise FileNotFoundError(f"Output directory does not exist: {prefix.parent}")
+    return input_path, prefix, normalized, track_paths
+
+
+def run(input_path, prefix, model_dir, nemo_exe=None, device="cpu", model="base", language=None,
+        caption_format="srt"):
+    from modules.speaker_diarization import diarize
+    from modules.speaker_separation import build_speaker_tracks
+
+    formats = selected_formats(caption_format)
+    input_path, prefix, normalized, track_paths = validate_paths(input_path, prefix, formats)
+    model_dir = Path(model_dir).resolve()
+    nemo_exe = Path(nemo_exe).resolve() if nemo_exe is not None else None
+    snapshot = local_model(model_dir, model)
     print("Normalizing audio...", file=sys.stderr, flush=True)
     try:
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-n", "-protocol_whitelist", "file,pipe", "-i", str(input_path),
@@ -161,9 +213,75 @@ def run(input_path, prefix, model_dir, nemo_exe=None, device="cpu", model="base"
             if intersections:
                 output.append((min(x[0] for x in intersections), max(x[1] for x in intersections), label, text))
         return output
-    write_srt(original_path, restrict(original))
-    write_srt(english_path, restrict(english))
-    return [normalized, *(track_paths[int(labels[s].split()[-1]) - 1] for s in labels), original_path, english_path]
+    original, english = restrict(original), restrict(english)
+    writers = {"srt": write_srt, "ass": write_ass, "vtt": write_vtt}
+    captions = []
+    for fmt in formats:
+        for kind, cues in (("original", original), ("english", english)):
+            path = prefix.with_name(prefix.name + f"_{kind}.{fmt}")
+            writers[fmt](path, cues)
+            captions.append(path)
+    return [normalized, *(track_paths[int(labels[s].split()[-1]) - 1] for s in labels), *captions]
+
+
+def run_from_main(args):
+    """Run speaker mode using the main application's file-output conventions."""
+    from modules.run_manager import models_dir
+
+    try:
+        if not args.file_input:
+            raise ValueError("--speaker_pipeline requires --file_input for a local recorded file.")
+        if args.stream or args.auto_hls or args.microphone_enabled or args.set_microphone:
+            raise ValueError("--speaker_pipeline supports recorded files only, not live input.")
+        if isinstance(args.makecaptions, str):
+            raise ValueError("Speaker captions do not support --makecaptions compare.")
+        if args.subtype or args.substyle:
+            raise ValueError("Speaker captions do not support --subtype or --substyle video processing.")
+        if args.word_timestamps:
+            raise ValueError("Speaker captions do not support --word_timestamps.")
+        if args.target_language and args.target_language.lower() not in ("en", "english"):
+            raise ValueError("Speaker translation currently supports English only.")
+        caption_format = args.caption_format or "srt"
+        formats = selected_formats(caption_format)
+        if args.print_srt_to_console and "srt" not in formats:
+            raise ValueError("--print_srt_to_console requires srt or all caption format.")
+        input_path = Path(args.file_input)
+        name = args.file_output_name or input_path.stem
+        if not name or name in (".", "..") or Path(name).name != name or "/" in name or "\\" in name:
+            raise ValueError("--file_output_name must be a filename prefix, not a path.")
+        directory = Path(args.file_output) if args.file_output else input_path.resolve().parent
+        input_path, prefix, *_ = validate_paths(args.file_input, directory / name, formats)
+        root = Path(models_dir(None if args.model_dir == "models" else args.model_dir)).resolve()
+        device = args.device.lower()
+        if device == "auto":
+            import torch
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+        if device not in ("cpu", "cuda"):
+            raise ValueError("Speaker mode supports --device cpu, cuda, or auto.")
+        language = args.language
+        if language and len(language) > 3:
+            from whisper.tokenizer import TO_LANGUAGE_CODE
+            language = TO_LANGUAGE_CODE.get(language.lower())
+            if language is None:
+                raise ValueError(f"Unsupported speaker source language: {args.language}")
+        if args.speaker_offline:
+            from modules.speaker_model_setup import verify_speaker_models
+            verify_speaker_models(root, args.speaker_model)
+        else:
+            from modules.speaker_model_setup import ensure_speaker_models
+            ensure_speaker_models(root, args.speaker_model)
+        outputs = run(input_path, prefix, root, device=device, model=args.speaker_model, language=language,
+                      caption_format=caption_format)
+        if args.print_srt_to_console:
+            for kind in ("original", "english"):
+                path = prefix.with_name(prefix.name + f"_{kind}.srt")
+                print(f"{path}:\n{path.read_text(encoding='utf-8')}")
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
+        print(f"Speaker pipeline failed: {exc}", file=sys.stderr)
+        return 1
+    for path in outputs:
+        print(path)
+    return 0
 
 
 def main(argv=None):
@@ -176,12 +294,13 @@ def main(argv=None):
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--model", choices=MODELS, default="base")
     parser.add_argument("--language", help="Source language code; omit for detection")
+    parser.add_argument("--caption_format", choices=("srt", "ass", "vtt", "all"), default="srt")
     args = parser.parse_args(argv)
     if urlsplit(args.file_input).scheme.lower() in ("http", "https", "rtsp", "rtmp", "ftp"):
         parser.error("Only local recorded files are supported.")
     try:
         outputs = run(args.file_input, args.file_output, args.model_dir, args.nemo_exe,
-                      args.device, args.model, args.language)
+                      args.device, args.model, args.language, args.caption_format)
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         print(f"Speaker pipeline failed: {exc}", file=sys.stderr)
         return 1

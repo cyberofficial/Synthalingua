@@ -87,6 +87,19 @@ hiddenimports += collect_submodules('diffq')
 hiddenimports += collect_submodules('torchaudio')
 hiddenimports += ['julius', 'lameenc']
 
+# SpeechBrain SepFormer is loaded dynamically by the recorded Speakers mode.
+# HyperPyYAML resolves the class names in the local model YAML at runtime.
+hiddenimports += [
+    'speechbrain',
+    'speechbrain.inference.separation',
+    'speechbrain.lobes.models.dual_path',
+    'speechbrain.utils.parameter_transfer',
+    'speechbrain.utils.checkpoints',
+    'hyperpyyaml',
+    'ruamel.yaml',
+    'ruamel.yaml.clib',
+]
+
 # --- The Main Analysis Block ---
 a = Analysis(
     ['synthalingua.py'],

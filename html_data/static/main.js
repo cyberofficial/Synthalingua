@@ -6,7 +6,7 @@
 (function () {
     'use strict';
 
-    var MODES = ['captions', 'hls', 'mic', 'tutorial'];
+    var MODES = ['captions', 'hls', 'mic', 'tutorial', 'speakers'];
     var state = {
         mode: 'captions',
         settings: {},
@@ -105,6 +105,18 @@
 
     function collectPatch() {
         var patch = {};
+        if (state.mode === 'speakers') {
+            keyedElements().forEach(function (el) {
+                if (isHidden(el)) { return; }
+                var key = el.getAttribute('data-key');
+                if (key.indexOf('speaker_') !== 0 && key !== 'model_dir') { return; }
+                var type = el.getAttribute('data-type') || 'str';
+                patch[key] = readValue(el, type);
+            });
+            patch.mode = 'speakers';
+            patch.ui_last_tab = 'speakers';
+            return patch;
+        }
         keyedElements().forEach(function (el) {
             if (isHidden(el)) { return; }
             var key = el.getAttribute('data-key');
@@ -112,6 +124,7 @@
             patch[key] = readValue(el, type);
         });
         patch.mode = state.mode;
+        patch.ui_last_tab = state.mode;
         patch.microphone_enabled = (state.mode === 'mic') ? true : null;
 
         var compare = byId('captions-compare');
@@ -887,6 +900,7 @@
                 if (result && result.path) {
                     target.value = result.path;
                     if (targetId === 'file_input') { suggestNames(result.path); }
+                    if (targetId === 'speaker_input') { suggestSpeakerNames(result.path); }
                     scheduleSave();
                 }
             }).catch(function () { /* picker cancelled */ });
@@ -908,6 +922,7 @@
             if (file) {
                 target.value = file.name;
                 if (targetId === 'file_input') { suggestNames(file.name); }
+                if (targetId === 'speaker_input') { suggestSpeakerNames(file.name); }
                 note('Browser picked ' + file.name + '. Browsers hide the full path, so a run needs the path typed in or the desktop app.', 'bad');
             }
             document.body.removeChild(input);
@@ -940,8 +955,25 @@
         if (outDir && !outDir.value.trim()) { outDir.value = dirName(path); }
     }
 
+    function suggestSpeakerNames(path) {
+        var name = baseName(path);
+        if (!name) { return; }
+        var outName = byId('speaker_output_name');
+        if (outName && !outName.value.trim()) { outName.value = stripExtension(name); }
+        var outDir = byId('speaker_output_dir');
+        if (outDir && !outDir.value.trim()) { outDir.value = dirName(path); }
+    }
+
     function handleDroppedPath(path) {
         if (!path) { return; }
+        if (state.mode === 'speakers') {
+            var speakerInput = byId('speaker_input');
+            if (speakerInput) { speakerInput.value = path; }
+            suggestSpeakerNames(path);
+            scheduleSave();
+            note('Dropped ' + baseName(path) + ' for speaker separation.', 'ok');
+            return;
+        }
         var input = byId('file_input');
         if (input) { input.value = path; }
         suggestNames(path);

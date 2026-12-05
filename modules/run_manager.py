@@ -71,7 +71,7 @@ MENU_ANSWER_LINES = 8
 STDIN_FEED_INTERVAL = 0.2
 
 #: The modes the UI exposes. "tutorial" is the guided demo run (task-15).
-MODES = ("captions", "hls", "mic", "tutorial")
+MODES = ("captions", "hls", "mic", "tutorial", "speakers")
 
 #: Keys that are UI state only and never become argv.
 UI_KEY_PREFIX = "ui_"
@@ -94,6 +94,7 @@ CLI_KEYS = (
     "condition_on_previous_text", "discord_webhook", "auto_blocklist",
     "debug", "keep_temp", "retry", "save_transcript", "save_folder",
     "portnumber", "https", "serverip",
+    "speaker_pipeline", "speaker_offline", "speaker_model", "caption_format",
 )
 
 #: Defaults mirror modules/parser_args.py so a preview is honest about what the
@@ -179,6 +180,15 @@ DEFAULTS = {
     "ui_caption_rtl": False,
     "ui_caption_pinned": False,
     "ui_last_tab": "captions",
+    "speaker_pipeline": False,
+    "caption_format": "srt",
+    "speaker_input": None,
+    "speaker_output_dir": None,
+    "speaker_output_name": None,
+    "speaker_model": "base",
+    "speaker_device": "auto",
+    "speaker_language": None,
+    "speaker_offline": False,
 }
 
 #: Flag options that take no value.
@@ -188,6 +198,7 @@ FLAG_KEYS = (
     "auto_hls", "stream_original_text", "print_srt_to_console", "silent_detect",
     "intelligent_mode", "word_timestamps", "adaptive_batch",
     "condition_on_previous_text", "auto_blocklist", "debug",
+    "speaker_pipeline", "speaker_offline",
 )
 
 #: Option keys that are ints, used to coerce incoming JSON numbers/strings.
@@ -215,6 +226,8 @@ CHOICE_KEYS = {
     "demucs_model": ("htdemucs", "htdemucs_ft", "htdemucs_6s", "hdemucs_mmi",
                      "mdx", "mdx_extra", "mdx_q", "mdx_extra_q", "hdemucs",
                      "demucs"),
+    "speaker_model": ("tiny", "base", "small", "medium", "large-v2", "large-v3"),
+    "caption_format": ("srt", "ass", "vtt", "all"),
 }
 
 #: Demucs allowlist the wrapper enforced, kept so "DEFAULT" still means "let the
@@ -428,6 +441,52 @@ def _quote(token):
     return token
 
 
+def _app_path(value):
+    """Resolve a UI path against the app folder before the child gets a temp CWD."""
+    text = str(value)
+    if not os.path.isabs(text):
+        text = os.path.join(_base_cwd(), text)
+    return os.path.normpath(os.path.abspath(text))
+
+
+def _speaker_argv(settings, *, dedicated):
+    """Build the supported recorded-speaker argument subset."""
+    argv = []
+    if not dedicated:
+        argv.append("--makecaptions")
+    argv.append("--speaker_pipeline")
+
+    input_key = "speaker_input" if dedicated else "file_input"
+    output_key = "speaker_output_dir" if dedicated else "file_output"
+    name_key = "speaker_output_name" if dedicated else "file_output_name"
+    language_key = "speaker_language" if dedicated else "language"
+    device_key = "speaker_device" if dedicated else "device"
+
+    caption_format = settings.get("caption_format") or DEFAULTS["caption_format"]
+    argv.extend(("--caption_format", str(caption_format)))
+    for key, cli_key in ((input_key, "file_input"),
+                         (output_key, "file_output"),
+                         (name_key, "file_output_name")):
+        value = settings.get(key)
+        if value:
+            argv.extend((f"--{cli_key}", _app_path(value) if cli_key != "file_output_name" else str(value)))
+
+    model_dir = settings.get("model_dir") or DEFAULTS["model_dir"]
+    argv.extend(("--model_dir", _app_path(model_dir)))
+    model = settings.get("speaker_model") or DEFAULTS["speaker_model"]
+    argv.extend(("--speaker_model", str(model)))
+    device = settings.get(device_key) or ("auto" if dedicated else DEFAULTS["device"])
+    argv.extend(("--device", str(device)))
+    language = settings.get(language_key)
+    if language and str(language).strip().lower() not in ("auto", "auto detect", "--auto detect--"):
+        argv.extend(("--language", str(language).strip()))
+    if caption_format in ("srt", "all") and settings.get("print_srt_to_console"):
+        argv.append("--print_srt_to_console")
+    if settings.get("speaker_offline"):
+        argv.append("--speaker_offline")
+    return argv
+
+
 def arg_line(argv):
     """The display form (quoted) of argv, as the wrapper bat would contain it."""
     return " ".join(_quote(str(token)) for token in argv)
@@ -442,6 +501,11 @@ def build_argv(settings):
     """
     mode = resolve_mode(settings)
     argv = []
+
+    if mode == "speakers":
+        return _speaker_argv(settings, dedicated=True)
+    if mode == "captions" and settings.get("speaker_pipeline"):
+        return _speaker_argv(settings, dedicated=False)
 
     # --- RAM -------------------------------------------------------------
     ram = settings.get("ram") or DEFAULTS["ram"]
@@ -941,6 +1005,10 @@ def _namespace_defaults():
         "preload": None,
         "ignorelist": None,
         "auto_blocklist": False,
+        "speaker_pipeline": False,
+        "speaker_offline": False,
+        "speaker_model": "base",
+        "caption_format": "srt",
     }
     return values
 
@@ -992,6 +1060,48 @@ def _apply_argv(namespace, argv):
 def validate_settings(settings):
     """Return an error string for a run that cannot start, else None."""
     mode = resolve_mode(settings)
+
+    dedicated_speakers = mode == "speakers"
+    caption_speakers = mode == "captions" and settings.get("speaker_pipeline")
+    if dedicated_speakers or caption_speakers:
+        input_key = "speaker_input" if dedicated_speakers else "file_input"
+        output_key = "speaker_output_dir" if dedicated_speakers else "file_output"
+        output_name_key = "speaker_output_name" if dedicated_speakers else "file_output_name"
+        device_key = "speaker_device" if dedicated_speakers else "device"
+        input_path = settings.get(input_key)
+        if not input_path:
+            return "Speaker captions need an input audio file"
+        input_path = _app_path(input_path)
+        if not os.path.isfile(input_path):
+            return f"input audio file not found: {input_path}"
+
+        output_dir = settings.get(output_key)
+        if output_dir:
+            output_dir = _app_path(output_dir)
+            if not os.path.isdir(output_dir):
+                return f"output folder not found: {output_dir}"
+
+        output_name = settings.get(output_name_key)
+        if output_name:
+            output_name = str(output_name).strip()
+            if output_name in (".", ".."):
+                return "output name must be a file name without folder paths"
+            if "/" in output_name or "\\" in output_name or os.path.basename(output_name) != output_name:
+                return "output name must be a file name without folder paths"
+
+        model = settings.get("speaker_model") or DEFAULTS["speaker_model"]
+        if model not in CHOICE_KEYS["speaker_model"]:
+            return f"unknown speaker_model: {model}"
+        device = settings.get(device_key) or ("auto" if dedicated_speakers else DEFAULTS["device"])
+        if device not in ("auto", "cpu", "cuda"):
+            return f"speaker processing supports device auto, cpu, or cuda, got: {device}"
+        caption_format = settings.get("caption_format") or DEFAULTS["caption_format"]
+        if caption_format not in CHOICE_KEYS["caption_format"]:
+            return f"unknown caption_format: {caption_format}"
+        model_dir = _app_path(settings.get("model_dir") or DEFAULTS["model_dir"])
+        if settings.get("speaker_offline") and not os.path.isdir(model_dir):
+            return f"offline model folder not found: {model_dir}"
+        return None
 
     # Numeric ranges come first so a bad port or batch value is always the
     # reported reason, even when the media path is also missing.

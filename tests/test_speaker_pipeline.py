@@ -2,10 +2,76 @@ import unittest
 from types import ModuleType
 from unittest.mock import patch, mock_open
 
-from modules.speaker_pipeline import activity_groups, local_model, normalize_segments, srt_time, transcribe_tracks
+from modules.speaker_pipeline import activity_groups, local_model, normalize_segments, srt_time, transcribe_tracks, write_ass, write_vtt
 
 
 class PipelineTests(unittest.TestCase):
+    def test_main_parser_defaults_to_auto_only_for_speaker_mode(self):
+        from modules import parser_args
+        with patch("sys.argv", ["synthalingua.py", "--speaker_pipeline"]):
+            self.assertEqual(parser_args.parse_arguments().device, "auto")
+        with patch("sys.argv", ["synthalingua.py", "--speaker_pipeline", "--device=cuda"]):
+            self.assertEqual(parser_args.parse_arguments().device, "cuda")
+        with patch("sys.argv", ["synthalingua.py"]):
+            self.assertEqual(parser_args.parse_arguments().device, "cuda")
+
+    def test_main_route_setup_after_validation_and_offline_skip(self):
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from modules.speaker_pipeline import run_from_main
+
+        args = SimpleNamespace(file_input="input.wav", file_output="output", file_output_name="job",
+                               stream=None, auto_hls=False, microphone_enabled=None, set_microphone=None,
+                               model_dir="models", device="cpu", language="en", speaker_offline=False,
+                               speaker_model="base", makecaptions=True, subtype=None, substyle=None,
+                               word_timestamps=False, target_language=None, caption_format="all",
+                               print_srt_to_console=False)
+        setup = ModuleType("modules.speaker_model_setup")
+        setup.ensure_speaker_models = Mock()
+        setup.verify_speaker_models = Mock()
+        valid = (Path("input.wav"), Path("output/job"), None, None)
+        with patch.dict("sys.modules", {setup.__name__: setup}), \
+             patch("modules.speaker_pipeline.validate_paths", return_value=valid), \
+             patch("modules.speaker_pipeline.run", return_value=[]) as run:
+            self.assertEqual(run_from_main(args), 0)
+            setup.ensure_speaker_models.assert_called_once()
+            self.assertEqual(run.call_args.args[:2], valid[:2])
+            self.assertEqual(run.call_args.kwargs["caption_format"], "all")
+            args.speaker_offline = True
+            setup.ensure_speaker_models.reset_mock()
+            self.assertEqual(run_from_main(args), 0)
+            setup.ensure_speaker_models.assert_not_called()
+            setup.verify_speaker_models.assert_called_once()
+            args.device = "auto"
+            with patch("torch.cuda.is_available", return_value=False):
+                self.assertEqual(run_from_main(args), 0)
+            self.assertEqual(run.call_args.kwargs["device"], "cpu")
+        args.speaker_offline = False
+        with patch.dict("sys.modules", {setup.__name__: setup}), \
+             patch("modules.speaker_pipeline.validate_paths", side_effect=FileExistsError("exists")):
+            self.assertEqual(run_from_main(args), 1)
+            setup.ensure_speaker_models.assert_not_called()
+
+    def test_caption_formats_keep_speaker_labels_overlap_and_escape_text(self):
+        cues = [(1.25, 2.5, "Speaker 1", "one < two & three"),
+                (2.0, 3.0, "Speaker 2", "{line}\nnext")]
+        for writer in (write_vtt, write_ass):
+            opened = mock_open()
+            with patch("pathlib.Path.open", opened):
+                writer("captions", cues)
+            content = "".join(call.args[0] for call in opened().write.call_args_list)
+            self.assertIn("Speaker 1", content)
+            self.assertIn("Speaker 2", content)
+            if writer is write_vtt:
+                self.assertIn("00:00:01.250 --> 00:00:02.500", content)
+                self.assertIn("00:00:02.000 --> 00:00:03.000", content)
+                self.assertIn("&lt; two &amp; three", content)
+            else:
+                self.assertIn("0:00:01.25,0:00:02.50,Default,Speaker 1", content)
+                self.assertIn("0:00:02.00,0:00:03.00,Default,Speaker 2", content)
+                self.assertIn(r"\{line\}\Nnext", content)
+
     def test_clips_and_labels_by_first_arrival(self):
         segments, labels = normalize_segments([(0.5, 3.0, "b"), (-1.0, 1.0, "a"),
                                                 (3.0, 4.0, "x")], 32000)

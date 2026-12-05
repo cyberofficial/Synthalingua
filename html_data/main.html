@@ -56,6 +56,7 @@
                 <button type="button" class="tab" data-mode="hls" role="tab" aria-selected="false">HLS stream</button>
                 <button type="button" class="tab" data-mode="mic" role="tab" aria-selected="false">Microphone</button>
                 <button type="button" class="tab" data-mode="tutorial" role="tab" aria-selected="false">Tutorial</button>
+                <button type="button" class="tab" data-mode="speakers" role="tab" aria-selected="false">Speakers</button>
             </div>
 
             <!-- Captions -->
@@ -334,9 +335,66 @@
                     <pre id="tutorial-log" class="log tutorial-log hidden"></pre>
                 </div>
             </div>
+
+            <!-- Recorded speakers -->
+            <div class="tab-panel hidden" data-panel="speakers">
+                <h3>Separate speakers in a recording</h3>
+                <p class="muted">Choose a local recording. First use downloads missing separator and transcription models from their public sources. Use offline-only to require models already on this computer.</p>
+                <div class="grid">
+                    <label class="field wide">
+                        <span class="field-label">Input audio or video file</span>
+                        <span class="input-row">
+                            <input type="text" id="speaker_input" data-key="speaker_input" data-type="str-null" placeholder="recording.wav">
+                            <button type="button" class="browse" data-pick="audio_video" data-target="speaker_input">Browse</button>
+                        </span>
+                    </label>
+                    <label class="field wide">
+                        <span class="field-label">Output folder (optional, defaults to the input folder)</span>
+                        <span class="input-row">
+                            <input type="text" id="speaker_output_dir" data-key="speaker_output_dir" data-type="str-null" placeholder="Same folder as input">
+                            <button type="button" class="browse" data-pick="output_dir" data-target="speaker_output_dir">Browse</button>
+                        </span>
+                    </label>
+                    <label class="field">
+                        <span class="field-label">Output name (optional, defaults to the input name)</span>
+                        <input type="text" id="speaker_output_name" data-key="speaker_output_name" data-type="str-null" placeholder="Derived from the input name">
+                    </label>
+                    <label class="field wide">
+                        <span class="field-label">Model folder</span>
+                        <span class="input-row">
+                            <input type="text" id="speaker_model_dir" data-key="model_dir" data-type="str" value="models">
+                            <button type="button" class="browse" data-pick="output_dir" data-target="speaker_model_dir">Browse</button>
+                        </span>
+                    </label>
+                    <label class="field">
+                        <span class="field-label">Transcription model size</span>
+                        <select id="speaker_model" data-key="speaker_model" data-type="str">
+                            <option value="tiny">tiny</option>
+                            <option value="base" selected>base</option>
+                            <option value="small">small</option>
+                            <option value="medium">medium</option>
+                            <option value="large-v2">large-v2</option>
+                            <option value="large-v3">large-v3</option>
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span class="field-label">Device</span>
+                        <select id="speaker_device" data-key="speaker_device" data-type="str">
+                            <option value="auto" selected>Automatic</option>
+                            <option value="cpu">CPU</option>
+                            <option value="cuda">GPU (CUDA)</option>
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span class="field-label">Source language</span>
+                        <input type="text" id="speaker_language" data-key="speaker_language" data-type="str-null" list="language-options" placeholder="Auto detect">
+                    </label>
+                    <label class="check"><input type="checkbox" id="speaker_offline" data-key="speaker_offline" data-type="bool"> Offline only, do not download missing models</label>
+                </div>
+            </div>
         </section>
 
-        <section class="card">
+        <section class="card" data-modes="captions hls mic tutorial">
             <h2 class="card-title">Model</h2>
             <div class="grid">
                 <label class="field">
@@ -406,7 +464,7 @@
             </div>
         </section>
 
-        <details class="card advanced">
+        <details class="card advanced" data-modes="captions hls mic tutorial">
             <summary>Advanced: vocal isolation, audio, filters, debug</summary>
             <div class="grid">
                 <label class="check"><input type="checkbox" id="isolate_vocals" data-key="isolate_vocals" data-type="bool"> Isolate vocals (demucs)</label>
@@ -462,7 +520,7 @@
             </div>
         </details>
 
-        <section class="card" id="utilities-card">
+        <section class="card" id="utilities-card" data-modes="captions hls mic tutorial">
             <h2 class="card-title">Utilities</h2>
             <div class="grid">
                 <label class="field">

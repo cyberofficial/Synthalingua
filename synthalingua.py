@@ -4,13 +4,13 @@ import warnings
 # Suppress the pkg_resources deprecation warning from ctranslate2
 warnings.filterwarnings("ignore", message="pkg_resources is deprecated as an API.*", category=UserWarning)
 
-# Frozen (Steam / portable) builds ship every model locally, so runtime model
-# downloads are disabled: a missing model must be a clear error, never a
-# silent multi-gigabyte download or a stalled first run. --preload is
-# rejected outright in frozen builds (see the preload handling in main()), so
-# no frozen process ever needs network access for models.
+# Frozen builds keep the regular Hugging Face model paths offline. Speaker mode
+# has a separate explicit model setup path, disabled by --speaker_offline.
 # These variables must be set before huggingface_hub / transformers are
 # imported anywhere in the process, which is why this lives at the very top.
+_speaker_entry = ('--speaker_pipeline' in sys.argv and not any(
+    flag in sys.argv for flag in ('--run-worker', '--run-video-worker', '--run-demucs-worker')
+))
 if getattr(sys, 'frozen', False):
     import os
     os.environ.setdefault('HF_HUB_OFFLINE', '1')
@@ -110,6 +110,22 @@ if '--run-demucs-worker' in sys.argv:
         exit_code = 1
     sys.exit(exit_code)
 
+# Speaker mode dispatches before the regular app imports and their startup work.
+if __name__ == '__main__' and _speaker_entry:
+    from multiprocessing import freeze_support
+    freeze_support()
+    if sys.platform.startswith('win'):
+        os.environ['PYTHONIOENCODING'] = 'utf-8'
+        for stream in (sys.stdout, sys.stderr):
+            if stream is not None and hasattr(stream, 'reconfigure'):
+                try:
+                    stream.reconfigure(encoding='utf-8')
+                except (AttributeError, ValueError, OSError):
+                    pass
+    from modules import parser_args
+    from modules.speaker_pipeline import run_from_main
+    sys.exit(run_from_main(parser_args.parse_arguments()))
+
 # If not a worker, proceed with normal imports and execution
 import os
 import torch
@@ -189,6 +205,10 @@ init()
 
 def main():
     args = parser_args.parse_arguments()
+
+    if args.speaker_pipeline:
+        from modules.speaker_pipeline import run_from_main
+        return run_from_main(args)
 
     # Frozen builds resolve the default models folder next to the executable,
     # so model discovery works no matter which folder the app was launched
