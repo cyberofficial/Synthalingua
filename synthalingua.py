@@ -206,6 +206,9 @@ init()
 def main():
     args = parser_args.parse_arguments()
 
+    if args.launchui and not args.portnumber and not args.https:
+        args.portnumber = 8000
+
     if args.speaker_pipeline:
         from modules.speaker_pipeline import run_from_main
         return run_from_main(args)
@@ -481,6 +484,8 @@ def main():
     elif args.launchui:
         print(f"Video UI mode: Model will load when processing starts")
 
+    video_player_opened = False
+
     # Set up API backend if needed
     if args.portnumber or args.https:
         host = getattr(args, 'serverip', '127.0.0.1')
@@ -495,6 +500,13 @@ def main():
             print(f"Access the web interface at: https://{host}:{args.https}")
         
         api_backend.flask_server(operation="start", portnumber=args.portnumber, https_port=args.https, host=host, debug=args.debug, model_dir=args.model_dir, keep_temp=getattr(args, 'keep_temp', False))
+
+        if args.launchui:
+            server_thread = getattr(api_backend, 'server_thread', None)
+            if server_thread and hasattr(server_thread, 'startup_complete'):
+                server_thread.startup_complete.wait(timeout=10)
+            if server_thread and getattr(server_thread, 'port', None):
+                args.portnumber = server_thread.port
 
         # If launching the video UI and a local video was provided via CLI, create a
         # server-side session for it. The fast path hands the on-disk path straight
@@ -584,7 +596,7 @@ def main():
                             player_url = f"{used_url}/video_player.html?session={session_id}"
                             print(f"Open the player at: {player_url}")
                             try:
-                                webbrowser.open(player_url)
+                                video_player_opened = webbrowser.open(player_url)
                             except Exception:
                                 pass
                         except Exception:
@@ -593,6 +605,29 @@ def main():
                         print(f"Failed to load video into the UI ({resp.status_code}): {resp.text[:300]}")
         except Exception as e:
             print(f"Auto-load helper failed: {e}")
+
+    if args.launchui and not video_player_opened:
+        host = getattr(args, 'serverip', '127.0.0.1')
+        browser_host = '127.0.0.1' if host in ('0.0.0.0', '::') else host
+        if ':' in browser_host and not browser_host.startswith('['):
+            browser_host = f'[{browser_host}]'
+        if args.portnumber:
+            player_url = f"http://{browser_host}:{args.portnumber}/video_player.html"
+        elif args.https:
+            https_thread = getattr(api_backend, 'https_server_thread', None)
+            https_port = getattr(https_thread, 'port', args.https)
+            player_url = f"https://{browser_host}:{https_port}/video_player.html"
+        else:
+            print("The video player server did not start. Check the startup messages above.")
+            player_url = None
+        if player_url:
+            print(f"Open the player at: {player_url}")
+            try:
+                video_player_opened = webbrowser.open(player_url)
+            except Exception:
+                video_player_opened = False
+            if not video_player_opened:
+                print("The browser did not open automatically. Paste the player URL into your browser.")
     
     # Set up temporary directory
     temp_dir = setup_temp_directory()

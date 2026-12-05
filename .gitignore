@@ -50,6 +50,7 @@ docs/
 /miniconda
 /tests/*
 !/tests/test_speaker_pipeline.py
+!/tests/test_run_manager_speakers.py
 synthalingua_env.bat
 /.github
 /fonts

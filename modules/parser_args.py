@@ -290,15 +290,15 @@ def parse_arguments():
 
     # File mode / caption generation
     file_grp = parser.add_argument_group("File Mode / Captioning")
-    file_grp.add_argument("--makecaptions", nargs='?', const=True, default=False, help="Generate subtitle files (SRT format) from audio/video files instead of real-time transcription. Use '--makecaptions' for default processing, or '--makecaptions compare' to test all available model sizes (11gb-v3, 11gb-v2, 7gb, 6gb, 3gb, 2gb, 1gb) and compare accuracy vs speed tradeoffs. Output saved to specified folder with timing information.")
+    file_grp.add_argument("--makecaptions", nargs='?', const=True, default=False, help="Generate subtitle files from audio/video files. Add --speaker_pipeline for speaker-aware captions, and --caption_format to choose srt, ass, vtt, or all. Use '--makecaptions compare' to compare available model sizes.")
     file_grp.add_argument("--demo", action='store_true', default=False, help="Run the bundled demo sample (DemoTTS.mp3) end to end: fully offline caption generation with no interactive prompts, writing DemoTTS.srt to the per-user Synthalingua tutorial folder. Intended for the guided first run and tutorial mode; implies --makecaptions.")
     file_grp.add_argument("--file_input", default=None, help="Path to audio or video file for batch transcription/translation. Supports most common formats: MP3, WAV, MP4, AVI, MKV, FLAC, OGG, M4A, etc. Can be absolute path (C:\\path\\to\\file.mp3) or relative path (audio/file.wav). Used with --makecaptions for subtitle generation or standalone for text transcription.")
     file_grp.add_argument("--file_output", default=None, help="Output location. For --speaker_pipeline, specify an existing output folder; the input folder is the default. Other modes use their own output path conventions.")
     file_grp.add_argument("--file_output_name", default=None, help="Custom base filename for output files without extension or path. Example: 'my_transcript' will create 'my_transcript.srt'. Used when you want to control filename but keep default output directory. Extension is automatically added based on output type (srt).")
-    file_grp.add_argument("--speaker_pipeline", action="store_true", help="Separate up to two speakers in a recorded file and write aligned WAVs and speaker-labeled original and English SRTs. In this mode --file_output is an existing output folder and --file_output_name is a filename prefix; defaults are the input folder and input basename. Device defaults to auto.")
+    file_grp.add_argument("--speaker_pipeline", action="store_true", help="Separate up to two speakers in a recorded file and write aligned WAVs plus speaker-labeled original and English captions. With --makecaptions, reuse the regular caption file, model folder, device, and language settings. --file_output is an existing folder and --file_output_name is a prefix; defaults are the input folder and input basename. Device defaults to auto.")
     file_grp.add_argument("--speaker_model", choices=["tiny", "base", "small", "medium", "large-v2", "large-v3"], default="base", help="Multilingual FasterWhisper model for speaker captions.")
     file_grp.add_argument("--speaker_offline", action="store_true", help="Use only installed speaker and speech models; do not download missing models.")
-    file_grp.add_argument("--caption_format", choices=["srt", "ass", "vtt", "all"], default=None, help="Speaker caption format: srt, ass, vtt, or all. Defaults to srt.")
+    file_grp.add_argument("--caption_format", choices=["srt", "ass", "vtt", "all"], default=None, help="Speaker caption format: srt, ass, vtt, or all. Used with --speaker_pipeline and defaults to srt.")
     file_grp.add_argument("--word_timestamps", action='store_true', default=False, help="Generate word-level timestamps in subtitle files (SRT format). Only works with subtitle generation mode (--makecaptions), not with real-time microphone or streaming modes. Useful for precise subtitle timing and editing.")
     file_grp.add_argument("--subtype", choices=["burn", "embed"], default=None, help="Process video with subtitles after generation. 'burn' overlays subtitles permanently onto the video using FFmpeg. 'embed' adds subtitle track to video container as a separate stream. Only works with --makecaptions mode and video input files. Requires FFmpeg to be available in PATH.")
     file_grp.add_argument("--substyle", default=None, help="Customize subtitle appearance when burning subtitles (--subtype burn). Accepts comma-separated style options: 'font,fontsize,color'. Font files should be placed in 'fonts/' folder (e.g., fonts/FiraSans-Bold.otf). Examples: '--substyle FiraSans-Bold.otf,24' for custom font and size, '--substyle 20,white' for size and color, '--substyle Arial,16,yellow' for all options. Only works with --subtype burn.")
@@ -380,6 +380,8 @@ Note: Preloading only downloads/caches models, it does not keep them in RAM. Use
     if args.speaker_pipeline:
         if not any(arg == "--device" or arg.startswith("--device=") for arg in sys.argv[1:]):
             args.device = "auto"
+        if args.caption_format is None:
+            args.caption_format = "srt"
         return args
 
     if args.caption_format is not None:

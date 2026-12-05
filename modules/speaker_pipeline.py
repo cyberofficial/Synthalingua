@@ -109,6 +109,144 @@ def selected_formats(value):
     return (value,)
 
 
+def unsupported_main_options(args):
+    """List main-app options that this pipeline cannot apply safely."""
+    unsupported = []
+    if getattr(args, "demo", False):
+        unsupported.append("--demo")
+    makecaptions = getattr(args, "makecaptions", False)
+    if isinstance(makecaptions, str):
+        if makecaptions.lower() == "compare":
+            unsupported.append("--makecaptions compare")
+        else:
+            unsupported.append(f"--makecaptions {makecaptions}")
+    if getattr(args, "about", False):
+        unsupported.append("--about")
+    if getattr(args, "checkupdate", False):
+        unsupported.append("--checkupdate")
+    if getattr(args, "bugreport", False):
+        unsupported.append("--bugreport")
+    if getattr(args, "updatebranch", "master") != "master":
+        unsupported.append("--updatebranch")
+    if getattr(args, "subtype", None):
+        unsupported.append(f"--subtype {args.subtype}")
+    if getattr(args, "substyle", None):
+        unsupported.append("--substyle")
+    if getattr(args, "word_timestamps", False):
+        unsupported.append("--word_timestamps")
+    if getattr(args, "translate", False):
+        unsupported.append("--translate")
+    if getattr(args, "transcribe", False):
+        unsupported.append("--transcribe")
+    if getattr(args, "silent_detect", False):
+        unsupported.append("--silent_detect")
+    if getattr(args, "silent_threshold", -35.0) != -35.0:
+        unsupported.append("--silent_threshold")
+    if getattr(args, "silent_duration", 0.5) != 0.5:
+        unsupported.append("--silent_duration")
+    if getattr(args, "batchmode", 1) != 1:
+        unsupported.append("--batchmode")
+    if getattr(args, "adaptive_batch", False):
+        unsupported.append("--adaptive_batch")
+    if getattr(args, "cpu_batches", None) is not None:
+        unsupported.append("--cpu_batches")
+    if getattr(args, "batchjobsize", 4) != 4:
+        unsupported.append("--batchjobsize")
+    if getattr(args, "max_cpu_time", 300) != 300:
+        unsupported.append("--max_cpu_time")
+    if getattr(args, "stop_cpu_at", 0.95) != 0.95:
+        unsupported.append("--stop_cpu_at")
+    if getattr(args, "isolate_vocals", False):
+        unsupported.append("--isolate_vocals")
+    if getattr(args, "demucs_model", "htdemucs") != "htdemucs":
+        unsupported.append("--demucs_model")
+    if getattr(args, "model_source", "whisper") != "whisper":
+        unsupported.append("--model_source")
+    if getattr(args, "ram", "2gb") != "2gb":
+        unsupported.append("--ram")
+    if getattr(args, "ramforce", False):
+        unsupported.append("--ramforce")
+    if getattr(args, "fp16", False):
+        unsupported.append("--fp16")
+    if getattr(args, "compute_type", "default") != "default":
+        unsupported.append("--compute_type")
+    if getattr(args, "intelligent_mode", False):
+        unsupported.append("--intelligent_mode")
+    if getattr(args, "condition_on_previous_text", False):
+        unsupported.append("--condition_on_previous_text")
+    if getattr(args, "timeout", 0):
+        unsupported.append("--timeout")
+    if getattr(args, "keep_temp", False):
+        unsupported.append("--keep_temp")
+    if getattr(args, "save_transcript", False):
+        unsupported.append("--save_transcript")
+    if getattr(args, "save_folder", "out") != "out":
+        unsupported.append("--save_folder")
+    if getattr(args, "ignorelist", None):
+        unsupported.append("--ignorelist")
+    if getattr(args, "auto_blocklist", False):
+        unsupported.append("--auto_blocklist")
+    if getattr(args, "retry", False):
+        unsupported.append("--retry")
+    if getattr(args, "no_log", False):
+        unsupported.append("--no_log")
+    if getattr(args, "debug", False):
+        unsupported.append("--debug")
+    if getattr(args, "stream_translate", False):
+        unsupported.append("--stream_translate")
+    if getattr(args, "stream_transcribe", False):
+        unsupported.append("--stream_transcribe")
+    if getattr(args, "stream_original_text", False):
+        unsupported.append("--stream_original_text")
+    if getattr(args, "stream_language", None):
+        unsupported.append("--stream_language")
+    if getattr(args, "stream_chunks", 5) != 5:
+        unsupported.append("--stream_chunks")
+    if getattr(args, "paddedaudio", 0) != 0:
+        unsupported.append("--paddedaudio")
+    if getattr(args, "selectsource", None):
+        unsupported.append("--selectsource")
+    if getattr(args, "cookies", None) or getattr(args, "cookies_from_browser", None):
+        unsupported.append("--cookies / --cookies-from-browser")
+    if getattr(args, "remote_hls_password_id", None) or getattr(args, "remote_hls_password", None):
+        unsupported.append("--remote_hls_password_id / --remote_hls_password")
+    if getattr(args, "discord_webhook", None):
+        unsupported.append("--discord_webhook")
+    if getattr(args, "list_microphones", False):
+        unsupported.append("--list_microphones")
+    if getattr(args, "detect_sound", False):
+        unsupported.append("--detect_sound")
+    if getattr(args, "energy_threshold", 100) != 100:
+        unsupported.append("--energy_threshold")
+    if getattr(args, "mic_calibration_time", None) is not None:
+        unsupported.append("--mic_calibration_time")
+    if getattr(args, "record_timeout", 1) != 1:
+        unsupported.append("--record_timeout")
+    if getattr(args, "phrase_timeout", 1) != 1:
+        unsupported.append("--phrase_timeout")
+    if getattr(args, "mic_chunk_size", 1) != 1:
+        unsupported.append("--mic_chunk_size")
+    if getattr(args, "cuda_device", 0) != 0:
+        unsupported.append("--cuda_device")
+    if getattr(args, "fixsrt", None):
+        unsupported.append("--fixsrt")
+    if getattr(args, "preload", None) is not None:
+        unsupported.append("--preload")
+    if getattr(args, "serverip", "127.0.0.1") != "127.0.0.1":
+        unsupported.append("--serverip")
+    if getattr(args, "portnumber", None) is not None:
+        unsupported.append("--portnumber")
+    if getattr(args, "https", None) is not None:
+        unsupported.append("--https")
+    if getattr(args, "desktop", False):
+        unsupported.append("--desktop")
+    if getattr(args, "launchui", False):
+        unsupported.append("--launchui")
+    if getattr(args, "video_input", None):
+        unsupported.append("--video_input")
+    return unsupported
+
+
 def activity_groups(segments, speaker, samples, gap=2.0, maximum=30.0):
     """Join nearby turns and split long activity into bounded sample ranges."""
     spans = sorted((max(0, round(start * SAMPLE_RATE)), min(samples, round(end * SAMPLE_RATE)))
@@ -229,16 +367,13 @@ def run_from_main(args):
     from modules.run_manager import models_dir
 
     try:
+        unsupported = unsupported_main_options(args)
+        if unsupported:
+            raise ValueError("--speaker_pipeline does not support: " + ", ".join(unsupported) + ".")
         if not args.file_input:
             raise ValueError("--speaker_pipeline requires --file_input for a local recorded file.")
         if args.stream or args.auto_hls or args.microphone_enabled or args.set_microphone:
             raise ValueError("--speaker_pipeline supports recorded files only, not live input.")
-        if isinstance(args.makecaptions, str):
-            raise ValueError("Speaker captions do not support --makecaptions compare.")
-        if args.subtype or args.substyle:
-            raise ValueError("Speaker captions do not support --subtype or --substyle video processing.")
-        if args.word_timestamps:
-            raise ValueError("Speaker captions do not support --word_timestamps.")
         if args.target_language and args.target_language.lower() not in ("en", "english"):
             raise ValueError("Speaker translation currently supports English only.")
         caption_format = args.caption_format or "srt"

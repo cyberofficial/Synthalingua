@@ -109,7 +109,8 @@
             keyedElements().forEach(function (el) {
                 if (isHidden(el)) { return; }
                 var key = el.getAttribute('data-key');
-                if (key.indexOf('speaker_') !== 0 && key !== 'model_dir') { return; }
+                if (key.indexOf('speaker_') !== 0 && key !== 'model_dir' &&
+                        key !== 'caption_format' && key !== 'print_srt_to_console') { return; }
                 var type = el.getAttribute('data-type') || 'str';
                 patch[key] = readValue(el, type);
             });
@@ -206,8 +207,9 @@
         applyModeVisibility();
     }
 
-    // Mirrors: the HLS and microphone panels carry the same web server keys.
-    // Copy the visible value onto the hidden twins before switching panels.
+    // Several mode panels share settings. HLS and microphone share web server
+    // keys; Captions and Speakers share the model folder and speaker options.
+    // Copy visible values to their hidden twins before switching panels.
     function syncMirrors() {
         var values = {};
         keyedElements().forEach(function (el) {
@@ -227,6 +229,43 @@
         });
     }
 
+    function setSpeakerGroupDisabled(group, disabled) {
+        var controls = group.matches && group.matches('input, select, textarea, button')
+            ? [group]
+            : Array.prototype.slice.call(group.querySelectorAll('input, select, textarea, button'));
+        controls.forEach(function (control) {
+            if (!control.hasAttribute('data-speaker-original-disabled')) {
+                control.setAttribute('data-speaker-original-disabled', control.disabled ? 'true' : 'false');
+            }
+            control.disabled = disabled || control.getAttribute('data-speaker-original-disabled') === 'true';
+        });
+        group.classList.toggle('speaker-paused', disabled);
+    }
+
+    function applySpeakerCaptionControls() {
+        var captionToggle = byId('speaker_pipeline');
+        var captionEnabled = state.mode === 'captions' && captionToggle && captionToggle.checked;
+        var active = state.mode === 'speakers' || captionEnabled;
+        var controls = byId('speaker-caption-controls');
+        if (controls) { controls.disabled = !captionEnabled; }
+
+        var note = byId('speaker-caption-note');
+        if (note) { note.classList.toggle('hidden', !captionEnabled); }
+
+        Array.prototype.forEach.call(document.querySelectorAll('[data-speaker-caption-incompatible]'), function (group) {
+            setSpeakerGroupDisabled(group, !!active);
+        });
+
+        var formatControl = state.mode === 'speakers'
+            ? byId('speakers_caption_format')
+            : byId('speaker_caption_format');
+        var format = formatControl ? formatControl.value : (state.settings.caption_format || 'srt');
+        var printUnavailable = active && ['srt', 'all'].indexOf(format) === -1;
+        Array.prototype.forEach.call(document.querySelectorAll('[data-speaker-print-option]'), function (group) {
+            setSpeakerGroupDisabled(group, printUnavailable);
+        });
+    }
+
     function switchTab(mode, silent) {
         if (MODES.indexOf(mode) === -1) { return; }
         if (!silent) { syncMirrors(); }
@@ -240,6 +279,7 @@
             panel.classList.toggle('hidden', panel.getAttribute('data-panel') !== mode);
         });
         applyModeVisibility();
+        applySpeakerCaptionControls();
         if (!silent) { scheduleSave(); }
     }
 
@@ -980,7 +1020,8 @@
         if (state.mode !== 'captions') { switchTab('captions'); }
         scheduleSave();
         note('Dropped ' + baseName(path) + '.', 'ok');
-        createVideoSession(path);
+        var speakerToggle = byId('speaker_pipeline');
+        if (!speakerToggle || !speakerToggle.checked) { createVideoSession(path); }
     }
 
     function createVideoSession(path) {
@@ -1123,6 +1164,10 @@
                     note('Could not save update check setting: ' + error.message, 'bad');
                 });
                 return;
+            }
+            if (event.target && (event.target.id === 'speaker_pipeline' ||
+                    event.target.getAttribute('data-key') === 'caption_format')) {
+                applySpeakerCaptionControls();
             }
             if (event.target && event.target.closest && event.target.closest('[data-key]')) { scheduleSave(); }
             else if (event.target && (event.target.name === 'subtype' || event.target.name === 'batch-mode')) { scheduleSave(); }

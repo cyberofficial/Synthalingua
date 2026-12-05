@@ -134,6 +134,9 @@ details.advanced {
 
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field-label { color: var(--muted); font-size: 12px; }
+.speaker-paused { opacity: 0.58; }
+#speaker-caption-controls { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 10px 0; min-width: 0; }
+#speaker-caption-controls legend { color: var(--muted); font-size: 12px; padding: 0 4px; }
 
 fieldset.field {
     border: 1px solid var(--line);

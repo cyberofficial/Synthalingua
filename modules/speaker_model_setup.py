@@ -438,7 +438,11 @@ def _whisper_repo_paths(root: Path, model: str) -> tuple[Path, Path]:
     return repo, repo / "refs" / "main"
 
 
-def _whisper_snapshot_content_status(snapshot: Path) -> tuple[list[str], list[str]]:
+def _whisper_snapshot_content_status(
+    snapshot: Path,
+    *,
+    require_preprocessor: bool = False,
+) -> tuple[list[str], list[str]]:
     missing: list[str] = []
     problems: list[str] = []
     if not snapshot.is_dir():
@@ -491,6 +495,8 @@ def _whisper_snapshot_content_status(snapshot: Path) -> tuple[list[str], list[st
             problems.append(f"invalid FasterWhisper tokenizer {tokenizer_path}: {exc}")
 
     preprocessor_path = snapshot / "preprocessor_config.json"
+    if require_preprocessor and not preprocessor_path.exists():
+        missing.append(f"missing FasterWhisper file: {preprocessor_path}")
     if preprocessor_path.exists():
         if not preprocessor_path.is_file():
             problems.append(f"expected a regular FasterWhisper file: {preprocessor_path}")
@@ -526,7 +532,10 @@ def _local_whisper_snapshot_status(
         return None, None, missing, problems
 
     snapshot = repo / "snapshots" / revision
-    missing, problems = _whisper_snapshot_content_status(snapshot)
+    missing, problems = _whisper_snapshot_content_status(
+        snapshot,
+        require_preprocessor=model == "large-v3",
+    )
     return snapshot, revision, missing, problems
 
 
@@ -725,9 +734,12 @@ def _ensure_whisper_snapshot(root: Path, model: str) -> Path:
         if not re.fullmatch(r"[0-9a-f]{40}", revision):
             raise RuntimeError(f"invalid FasterWhisper revision in {ref}: {revision!r}; file was preserved")
         snapshot = repo / "snapshots" / revision
-        missing, problems = _whisper_snapshot_content_status(snapshot)
+        missing, problems = _whisper_snapshot_content_status(
+            snapshot,
+            require_preprocessor=model == "large-v3",
+        )
         if problems:
-            raise RuntimeError("FasterWhisper cache is corrupt and was preserved:\n- " + "\n- ".join(problems))
+            raise RuntimeError("FasterWhisper cache is corrupt and was preserved:\r\n- " + "\r\n- ".join(problems))
         if not missing:
             print(f"verified local FasterWhisper snapshot: {snapshot}")
             return snapshot
@@ -749,16 +761,19 @@ def _ensure_whisper_snapshot(root: Path, model: str) -> Path:
             mismatches.append(f"{path} ({status})")
     if mismatches:
         raise RuntimeError(
-            "FasterWhisper cache mismatch, existing files were preserved:\n- " + "\n- ".join(mismatches)
+            "FasterWhisper cache mismatch, existing files were preserved:\r\n- " + "\r\n- ".join(mismatches)
         )
 
     for name, metadata in missing_files:
         _download_whisper_file(repo_id, commit, name, metadata, snapshot / name)
 
-    missing, problems = _whisper_snapshot_content_status(snapshot)
+    missing, problems = _whisper_snapshot_content_status(
+        snapshot,
+        require_preprocessor=model == "large-v3",
+    )
     if missing or problems:
         details = problems + missing
-        raise RuntimeError("FasterWhisper snapshot is incomplete:\n- " + "\n- ".join(details))
+        raise RuntimeError("FasterWhisper snapshot is incomplete:\r\n- " + "\r\n- ".join(details))
 
     ref.parent.mkdir(parents=True, exist_ok=True)
     if ref.exists():
@@ -766,8 +781,8 @@ def _ensure_whisper_snapshot(root: Path, model: str) -> Path:
             raise RuntimeError(f"FasterWhisper reference changed during setup, preserved: {ref}")
     else:
         try:
-            with ref.open("x", encoding="ascii", newline="\n") as stream:
-                stream.write(commit + "\n")
+            with ref.open("x", encoding="ascii", newline="\r\n") as stream:
+                stream.write(commit + "\r\n")
         except FileExistsError:
             if not ref.is_file() or ref.read_text(encoding="ascii").strip() != commit:
                 raise RuntimeError(f"FasterWhisper reference changed during setup, preserved: {ref}")
@@ -838,7 +853,7 @@ def verify_speaker_models(model_dir: Path, model: str) -> None:
     problems.extend(snapshot_problems)
     problems.extend(missing)
     if problems:
-        raise RuntimeError("Speaker model cache is not ready (local-only verification):\n- " + "\n- ".join(problems))
+        raise RuntimeError("Speaker model cache is not ready (local-only verification):\r\n- " + "\r\n- ".join(problems))
     print(f"verified local speaker models and FasterWhisper {model} snapshot")
 
 
@@ -871,8 +886,8 @@ def ensure_speaker_models(model_dir: Path, model: str) -> None:
     _, _, _, whisper_problems = _local_whisper_snapshot_status(root, model)
     errors.extend(whisper_problems)
     if errors:
-        raise RuntimeError("Speaker model setup stopped before downloading because the cache has mismatches:\n- "
-                           + "\n- ".join(errors))
+        raise RuntimeError("Speaker model setup stopped before downloading because the cache has mismatches:\r\n- "
+                           + "\r\n- ".join(errors))
 
     for asset in core_assets:
         path = _asset_path(root, asset)
@@ -897,7 +912,7 @@ def ensure_speaker_models(model_dir: Path, model: str) -> None:
             errors.extend(runtime_problems)
 
     if errors:
-        raise RuntimeError("Speaker model setup could not finish:\n- " + "\n- ".join(errors))
+        raise RuntimeError("Speaker model setup could not finish:\r\n- " + "\r\n- ".join(errors))
 
     try:
         _ensure_whisper_snapshot(root, model)

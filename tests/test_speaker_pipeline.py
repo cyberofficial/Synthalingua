@@ -6,14 +6,28 @@ from modules.speaker_pipeline import activity_groups, local_model, normalize_seg
 
 
 class PipelineTests(unittest.TestCase):
-    def test_main_parser_defaults_to_auto_only_for_speaker_mode(self):
+    def test_main_parser_uses_auto_for_speaker_mode_and_keeps_legacy_default(self):
         from modules import parser_args
         with patch("sys.argv", ["synthalingua.py", "--speaker_pipeline"]):
-            self.assertEqual(parser_args.parse_arguments().device, "auto")
+            args = parser_args.parse_arguments()
+            self.assertEqual(args.device, "auto")
+            self.assertEqual(args.caption_format, "srt")
         with patch("sys.argv", ["synthalingua.py", "--speaker_pipeline", "--device=cuda"]):
             self.assertEqual(parser_args.parse_arguments().device, "cuda")
+        with patch("sys.argv", ["synthalingua.py", "--makecaptions", "--speaker_pipeline"]):
+            args = parser_args.parse_arguments()
+            self.assertEqual(args.device, "auto")
+            self.assertEqual(args.caption_format, "srt")
+        with patch("sys.argv", ["synthalingua.py", "--makecaptions", "--speaker_pipeline",
+                                "--caption_format", "vtt"]):
+            args = parser_args.parse_arguments()
+            self.assertTrue(args.makecaptions)
+            self.assertEqual(args.device, "auto")
+            self.assertEqual(args.caption_format, "vtt")
         with patch("sys.argv", ["synthalingua.py"]):
-            self.assertEqual(parser_args.parse_arguments().device, "cuda")
+            args = parser_args.parse_arguments()
+            self.assertEqual(args.device, "cuda")
+            self.assertIsNone(args.caption_format)
 
     def test_main_route_setup_after_validation_and_offline_skip(self):
         from pathlib import Path
@@ -52,6 +66,41 @@ class PipelineTests(unittest.TestCase):
              patch("modules.speaker_pipeline.validate_paths", side_effect=FileExistsError("exists")):
             self.assertEqual(run_from_main(args), 1)
             setup.ensure_speaker_models.assert_not_called()
+
+    def test_unsupported_caption_options_fail_before_setup_or_output_validation(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from modules.speaker_pipeline import run_from_main
+
+        args = SimpleNamespace(file_input="input.wav", file_output="missing-output-folder", file_output_name="job",
+                               stream=None, auto_hls=False, microphone_enabled=None, set_microphone=None,
+                               model_dir="models", device="cpu", language="en", speaker_offline=False,
+                               speaker_model="base", makecaptions=True, subtype=None, substyle=None,
+                               word_timestamps=False, target_language=None, caption_format="srt",
+                               print_srt_to_console=False)
+        setup = ModuleType("modules.speaker_model_setup")
+        setup.ensure_speaker_models = Mock()
+        setup.verify_speaker_models = Mock()
+        invalid = (("makecaptions", "compare"), ("subtype", "burn"), ("subtype", "embed"),
+                   ("translate", True), ("transcribe", True), ("silent_detect", True),
+                   ("batchmode", 2), ("adaptive_batch", True), ("isolate_vocals", True),
+                   ("target_language", "es"), ("cuda_device", 1),
+                   ("preload", "faster:1gb"), ("fixsrt", "source.srt"),
+                   ("launchui", True), ("desktop", True), ("video_input", "video.mp4"),
+                   ("portnumber", 8000), ("https", 8443), ("checkupdate", True),
+                   ("about", True), ("bugreport", True), ("list_microphones", True),
+                   ("detect_sound", True))
+        with patch.dict("sys.modules", {setup.__name__: setup}), \
+             patch("modules.speaker_pipeline.validate_paths") as validate, \
+             patch("modules.speaker_pipeline.run") as run:
+            for attribute, value in invalid:
+                candidate = SimpleNamespace(**vars(args))
+                setattr(candidate, attribute, value)
+                self.assertEqual(run_from_main(candidate), 1, attribute)
+            setup.ensure_speaker_models.assert_not_called()
+            setup.verify_speaker_models.assert_not_called()
+            validate.assert_not_called()
+            run.assert_not_called()
 
     def test_caption_formats_keep_speaker_labels_overlap_and_escape_text(self):
         cues = [(1.25, 2.5, "Speaker 1", "one < two & three"),

@@ -460,7 +460,7 @@ def _speaker_argv(settings, *, dedicated):
     output_key = "speaker_output_dir" if dedicated else "file_output"
     name_key = "speaker_output_name" if dedicated else "file_output_name"
     language_key = "speaker_language" if dedicated else "language"
-    device_key = "speaker_device" if dedicated else "device"
+    device_key = "speaker_device"
 
     caption_format = settings.get("caption_format") or DEFAULTS["caption_format"]
     argv.extend(("--caption_format", str(caption_format)))
@@ -475,7 +475,7 @@ def _speaker_argv(settings, *, dedicated):
     argv.extend(("--model_dir", _app_path(model_dir)))
     model = settings.get("speaker_model") or DEFAULTS["speaker_model"]
     argv.extend(("--speaker_model", str(model)))
-    device = settings.get(device_key) or ("auto" if dedicated else DEFAULTS["device"])
+    device = settings.get(device_key) or DEFAULTS["speaker_device"]
     argv.extend(("--device", str(device)))
     language = settings.get(language_key)
     if language and str(language).strip().lower() not in ("auto", "auto detect", "--auto detect--"):
@@ -1067,7 +1067,7 @@ def validate_settings(settings):
         input_key = "speaker_input" if dedicated_speakers else "file_input"
         output_key = "speaker_output_dir" if dedicated_speakers else "file_output"
         output_name_key = "speaker_output_name" if dedicated_speakers else "file_output_name"
-        device_key = "speaker_device" if dedicated_speakers else "device"
+        device_key = "speaker_device"
         input_path = settings.get(input_key)
         if not input_path:
             return "Speaker captions need an input audio file"
@@ -1092,7 +1092,7 @@ def validate_settings(settings):
         model = settings.get("speaker_model") or DEFAULTS["speaker_model"]
         if model not in CHOICE_KEYS["speaker_model"]:
             return f"unknown speaker_model: {model}"
-        device = settings.get(device_key) or ("auto" if dedicated_speakers else DEFAULTS["device"])
+        device = settings.get(device_key) or DEFAULTS["speaker_device"]
         if device not in ("auto", "cpu", "cuda"):
             return f"speaker processing supports device auto, cpu, or cuda, got: {device}"
         caption_format = settings.get("caption_format") or DEFAULTS["caption_format"]

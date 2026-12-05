@@ -84,26 +84,62 @@
                         <span class="field-label">Output name</span>
                         <input type="text" id="file_output_name" data-key="file_output_name" data-type="str-null" placeholder="Derived from the input name">
                     </label>
-                    <label class="field">
+                    <label class="check"><input type="checkbox" id="speaker_pipeline" data-key="speaker_pipeline" data-type="bool"> Separate speakers before making captions</label>
+                    <label class="field" data-speaker-caption-incompatible>
                         <span class="field-label">Timeout (seconds, 0 = off)</span>
                         <input type="number" id="timeout" data-key="timeout" data-type="int-null" min="0" step="1" value="0">
                     </label>
-                    <label class="check"><input type="checkbox" id="captions-compare"> Compare model sizes</label>
-                    <label class="check"><input type="checkbox" id="print_srt_to_console" data-key="print_srt_to_console" data-type="bool"> Print SRT to console</label>
-                    <label class="check"><input type="checkbox" id="silent_detect" data-key="silent_detect" data-type="bool"> Silent detect</label>
-                    <label class="check"><input type="checkbox" id="intelligent_mode" data-key="intelligent_mode" data-type="bool"> Intelligent mode</label>
-                    <label class="check"><input type="checkbox" id="word_timestamps" data-key="word_timestamps" data-type="bool"> Word timestamps</label>
-                    <label class="field">
+                    <label class="check" data-speaker-caption-incompatible><input type="checkbox" id="captions-compare"> Compare model sizes</label>
+                    <label class="check" data-speaker-print-option><input type="checkbox" id="print_srt_to_console" data-key="print_srt_to_console" data-type="bool"> Print SRT to console</label>
+                    <label class="check" data-speaker-caption-incompatible><input type="checkbox" id="silent_detect" data-key="silent_detect" data-type="bool"> Silent detect</label>
+                    <label class="check" data-speaker-caption-incompatible><input type="checkbox" id="intelligent_mode" data-key="intelligent_mode" data-type="bool"> Intelligent mode</label>
+                    <label class="check" data-speaker-caption-incompatible><input type="checkbox" id="word_timestamps" data-key="word_timestamps" data-type="bool"> Word timestamps</label>
+                    <label class="field" data-speaker-caption-incompatible>
                         <span class="field-label">Silent threshold (dB)</span>
                         <input type="number" id="silent_threshold" data-key="silent_threshold" data-type="float-null" step="1" value="-35">
                     </label>
-                    <label class="field">
+                    <label class="field" data-speaker-caption-incompatible>
                         <span class="field-label">Silent duration (seconds)</span>
                         <input type="number" id="silent_duration" data-key="silent_duration" data-type="float-null" step="0.1" min="0" value="0.5">
                     </label>
                 </div>
 
-                <details class="advanced">
+                <p id="speaker-caption-note" class="muted hidden">First use downloads missing separator and transcription models unless Offline only is selected. Speaker captions create source-language and English subtitles. The shared Model folder and speaker Device selector are used. Compare, burn or embed, translation controls, word timing, silence settings, timeout, and advanced caption settings are paused while this is on. Their saved values return when you turn it off. Console output is available only for SRT or all formats.</p>
+                <fieldset id="speaker-caption-controls" class="grid" disabled>
+                    <legend>Speaker captions</legend>
+                    <label class="field">
+                        <span class="field-label">Transcription model size</span>
+                        <select id="speaker_caption_model" data-key="speaker_model" data-type="str">
+                            <option value="tiny">tiny</option>
+                            <option value="base" selected>base</option>
+                            <option value="small">small</option>
+                            <option value="medium">medium</option>
+                            <option value="large-v2">large-v2</option>
+                            <option value="large-v3">large-v3</option>
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span class="field-label">Speaker device</span>
+                        <select id="speaker_caption_device" data-key="speaker_device" data-type="str">
+                            <option value="auto">Automatic</option>
+                            <option value="cpu">CPU</option>
+                            <option value="cuda">GPU (CUDA)</option>
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span class="field-label">Caption format</span>
+                        <select id="speaker_caption_format" data-key="caption_format" data-type="str">
+                            <option value="srt">SRT</option>
+                            <option value="ass">ASS</option>
+                            <option value="vtt">VTT</option>
+                            <option value="all">All formats</option>
+                        </select>
+                    </label>
+                    <p class="muted wide">Print to console is available only with SRT or all formats.</p>
+                    <label class="check"><input type="checkbox" id="speaker_caption_offline" data-key="speaker_offline" data-type="bool"> Offline only, do not download missing models</label>
+                </fieldset>
+
+                <details class="advanced" data-speaker-caption-incompatible>
                     <summary>Advanced captions</summary>
                     <div class="grid">
                         <fieldset class="field wide">
@@ -158,9 +194,9 @@
                         <span class="field-label">Source language</span>
                         <input type="text" id="language" data-key="language" data-type="str-null" list="language-options" placeholder="Auto detect">
                     </label>
-                    <label class="check"><input type="checkbox" id="translate" data-key="translate" data-type="bool"> Translate to English</label>
-                    <label class="check"><input type="checkbox" id="transcribe" data-key="transcribe" data-type="bool"> Secondary translation</label>
-                    <label class="field">
+                    <label class="check" data-speaker-caption-incompatible><input type="checkbox" id="translate" data-key="translate" data-type="bool"> Translate to English</label>
+                    <label class="check" data-speaker-caption-incompatible><input type="checkbox" id="transcribe" data-key="transcribe" data-type="bool"> Secondary translation</label>
+                    <label class="field" data-speaker-caption-incompatible>
                         <span class="field-label">Target language</span>
                         <input type="text" id="target_language" data-key="target_language" data-type="str-null" list="language-options" placeholder="English">
                     </label>
@@ -378,6 +414,15 @@
                         </select>
                     </label>
                     <label class="field">
+                        <span class="field-label">Caption format</span>
+                        <select id="speakers_caption_format" data-key="caption_format" data-type="str">
+                            <option value="srt">SRT</option>
+                            <option value="ass">ASS</option>
+                            <option value="vtt">VTT</option>
+                            <option value="all">All formats</option>
+                        </select>
+                    </label>
+                    <label class="field">
                         <span class="field-label">Device</span>
                         <select id="speaker_device" data-key="speaker_device" data-type="str">
                             <option value="auto" selected>Automatic</option>
@@ -389,6 +434,7 @@
                         <span class="field-label">Source language</span>
                         <input type="text" id="speaker_language" data-key="speaker_language" data-type="str-null" list="language-options" placeholder="Auto detect">
                     </label>
+                    <label class="check" data-speaker-print-option><input type="checkbox" id="speakers_print_srt" data-key="print_srt_to_console" data-type="bool"> Print SRT to console</label>
                     <label class="check"><input type="checkbox" id="speaker_offline" data-key="speaker_offline" data-type="bool"> Offline only, do not download missing models</label>
                 </div>
             </div>
@@ -397,7 +443,7 @@
         <section class="card" data-modes="captions hls mic tutorial">
             <h2 class="card-title">Model</h2>
             <div class="grid">
-                <label class="field">
+                <label class="field" data-speaker-caption-incompatible>
                     <span class="field-label">RAM size</span>
                     <select id="ram" data-key="ram" data-type="str">
                         <option value="1gb">1gb</option>
@@ -409,8 +455,8 @@
                         <option value="11gb-v3">11gb-v3</option>
                     </select>
                 </label>
-                <label class="check"><input type="checkbox" id="ramforce" data-key="ramforce" data-type="bool"> Force RAM size</label>
-                <label class="field">
+                <label class="check" data-speaker-caption-incompatible><input type="checkbox" id="ramforce" data-key="ramforce" data-type="bool"> Force RAM size</label>
+                <label class="field" data-speaker-caption-incompatible>
                     <span class="field-label">Model source</span>
                     <select id="model_source" data-key="model_source" data-type="str">
                         <option value="whisper">whisper</option>
@@ -418,7 +464,7 @@
                         <option value="openvino">openvino</option>
                     </select>
                 </label>
-                <label class="field">
+                <label class="field" data-speaker-caption-incompatible>
                     <span class="field-label">Compute type</span>
                     <select id="compute_type" data-key="compute_type" data-type="str">
                         <option value="default">default</option>
@@ -440,7 +486,7 @@
                         <button type="button" id="btn-refresh-models">Refresh models</button>
                     </span>
                 </label>
-                <label class="field">
+                <label class="field" data-speaker-caption-incompatible>
                     <span class="field-label">Device</span>
                     <select id="device" data-key="device" data-type="str">
                         <option value="auto" selected>auto</option>
@@ -451,20 +497,20 @@
                         <option value="intel-npu">intel-npu</option>
                     </select>
                 </label>
-                <label class="check"><input type="checkbox" id="fp16" data-key="fp16" data-type="bool"> FP16 precision</label>
-                <label class="field">
+                <label class="check" data-speaker-caption-incompatible><input type="checkbox" id="fp16" data-key="fp16" data-type="bool"> FP16 precision</label>
+                <label class="field" data-speaker-caption-incompatible>
                     <span class="field-label">CUDA GPU index</span>
                     <input type="number" id="cuda_device" data-key="cuda_device" data-type="int-null" min="0" step="1" value="0">
                     <span class="muted">Applies with CUDA. Index 0 is the first GPU.</span>
                 </label>
-                <div class="field wide">
+                <div class="field wide" data-speaker-caption-incompatible>
                     <span class="field-label">Models on disk</span>
                     <div id="model-listing" class="model-listing muted">Loading...</div>
                 </div>
             </div>
         </section>
 
-        <details class="card advanced" data-modes="captions hls mic tutorial">
+        <details class="card advanced" data-modes="captions hls mic tutorial" data-speaker-caption-incompatible>
             <summary>Advanced: vocal isolation, audio, filters, debug</summary>
             <div class="grid">
                 <label class="check"><input type="checkbox" id="isolate_vocals" data-key="isolate_vocals" data-type="bool"> Isolate vocals (demucs)</label>
