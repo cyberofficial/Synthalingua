@@ -48,7 +48,8 @@ docs/
 /Synthalingua.wiki
 /downloads
 /miniconda
-/tests
+/tests/*
+!/tests/test_speaker_pipeline.py
 synthalingua_env.bat
 /.github
 /fonts
@@ -56,3 +57,4 @@ synthalingua_env.bat
 bugreportinfo.txt
 /docs-private-use-only
 tmp_webui.bat
+/chatgpt_logs/
